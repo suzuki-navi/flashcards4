@@ -263,3 +263,72 @@ make directory for screen design into `design/` directory.
 
 これにより、ユーザーは過去に学習したカードを簡単に再学習できるようになります。
 
+
+# User
+
+`design/screen/*.md` の各ファイルにURL設計を記載してください
+
+
+# AI
+
+各画面設計ファイルにURL設計を追加しました。
+
+**追加したURL設計：**
+
+### `design/screen/home.md`
+- ベースURL: `/`
+- 検索・フィルター用クエリパラメータ
+- 使用例: `/?search=hello&tag=basic`
+
+### `design/screen/study.md`
+- ベースURL: `/study`, `/study/{card_id}`
+- モード指定、セッション継続用パラメータ
+- 使用例: `/study/123?from=history`
+
+### `design/screen/card-edit.md`
+- ベースURL: `/card/new`, `/card/{card_id}/edit`
+- 遷移元、複製、テンプレート用パラメータ
+- 使用例: `/card/new?duplicate=123`
+
+各URL設計には、ベースURL、クエリパラメータ、具体的な使用例を含めています。
+
+
+# User
+
+検索結果の画面設計は `design/screen/home.md` とは別ファイルにして、作成してください。
+
+
+# AI
+
+検索結果画面の設計を `design/screen/search-results.md` として作成しました。
+
+**主な内容：**
+- 検索条件の表示・変更機能
+- 検索結果のカード一覧表示
+- 複数選択・一括学習機能
+- ページネーション対応
+- 個別カードの編集・削除機能
+
+**URL設計：**
+- ベースURL: `/search`
+- クエリパラメータ: `?q=keyword&tag=tagname&page=2`
+- ソート・並び順の指定も対応
+
+検索結果からの学習開始や個別カード操作など、ユーザビリティを重視した設計にしています。
+
+
+# User
+
+`design/screen/home.md` のURL設計からは `design/screen/search-results.md` にある検索結果画面のURL設計に関する部分を削除してください。
+
+
+# AI
+
+`design/screen/home.md` のURL設計から検索結果に関する部分を削除しました。
+
+**変更内容：**
+- 検索・タグフィルター用のクエリパラメータを削除
+- 検索結果表示の使用例を削除
+- ホーム画面はシンプルに `/` のみのURL設計に変更
+
+検索機能に関するURL設計は `design/screen/search-results.md` に統合されているため、ホーム画面の設計からは削除して役割を明確にしました。

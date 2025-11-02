@@ -93,3 +93,23 @@
 ## 画面遷移
 - 保存完了 → 前画面に戻る
 - キャンセル → 前画面に戻る（確認ダイアログ）
+
+## URL設計
+
+### ベースURL
+- `/card/new` - 新規カード作成画面
+- `/card/{card_id}/edit` - 既存カード編集画面
+
+### クエリパラメータ
+- `?from=home` - ホーム画面からの遷移
+- `?from=study` - 学習画面からの遷移
+- `?duplicate={card_id}` - 既存カードを複製して新規作成
+- `?template={template_name}` - テンプレートを使用して作成
+
+### 使用例
+- `/card/new` - 通常の新規カード作成画面
+- `/card/new?from=home` - ホーム画面から新規作成
+- `/card/new?duplicate=123` - ID:123のカードを複製して作成
+- `/card/new?template=basic` - basicテンプレートで作成
+- `/card/123/edit` - ID:123のカードを編集
+- `/card/123/edit?from=study` - 学習画面からカード123を編集
