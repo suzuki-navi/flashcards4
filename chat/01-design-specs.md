@@ -468,3 +468,196 @@ PUT    /api/flashcards/:id/tags     # カードのタグ更新
 
 この設計により、タグを使った効率的な学習管理が可能になります。いかがでしょうか？
 
+
+# User
+
+「カードの削除」を実行したときに削除フラグを立てるようにしてください。物理削除はしないようにお願いします。
+
+
+# AI
+
+承知しました。カードの論理削除（ソフトデリート）を実装します。以下のように設計を修正します。
+
+## 更新されたPostgreSQLテーブル設計
+
+```sql
+-- 単語帳テーブル（削除フラグ追加）
+CREATE TABLE flashcards (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    front_text TEXT NOT NULL,
+    front_image_s3_key VARCHAR(255),
+    back_text TEXT NOT NULL,
+    back_image_s3_key VARCHAR(255),
+    is_deleted BOOLEAN DEFAULT FALSE,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- タグテーブル（削除フラグ追加）
+CREATE TABLE tags (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) UNIQUE NOT NULL,
+    is_deleted BOOLEAN DEFAULT FALSE,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 単語帳とタグの中間テーブル
+CREATE TABLE flashcard_tags (
+    flashcard_id UUID NOT NULL REFERENCES flashcards(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (flashcard_id, tag_id)
+);
+
+-- 学習履歴テーブル
+CREATE TABLE study_history (
+    id BIGSERIAL PRIMARY KEY,
+    flashcard_id UUID NOT NULL REFERENCES flashcards(id) ON DELETE CASCADE,
+    studied_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    result VARCHAR(10) NOT NULL CHECK (result IN ('Again', 'Hard', 'Good')),
+    response_time_ms INTEGER
+);
+
+-- インデックス（削除フラグ対応）
+CREATE INDEX idx_flashcards_not_deleted ON flashcards(id) WHERE is_deleted = FALSE;
+CREATE INDEX idx_tags_not_deleted ON tags(id) WHERE is_deleted = FALSE;
+CREATE INDEX idx_flashcard_studied ON study_history(flashcard_id, studied_at);
+CREATE INDEX idx_flashcard_tags_flashcard ON flashcard_tags(flashcard_id);
+CREATE INDEX idx_flashcard_tags_tag ON flashcard_tags(tag_id);
+```
+
+## 更新されたAPI設計
+
+```
+DELETE /api/flashcards/:id    # 論理削除（is_deleted = true）
+POST   /api/flashcards/:id/restore  # 削除の取り消し
+GET    /api/flashcards/deleted      # 削除済みカード一覧
+DELETE /api/flashcards/:id/permanent # 物理削除（管理者用）
+```
+
+## SQLクエリ例
+
+```sql
+-- 通常の取得（削除されていないもののみ）
+SELECT * FROM flashcards WHERE is_deleted = FALSE;
+
+-- 論理削除の実行
+UPDATE flashcards
+SET is_deleted = TRUE, deleted_at = NOW(), updated_at = NOW()
+WHERE id = $1;
+
+-- 削除の取り消し
+UPDATE flashcards
+SET is_deleted = FALSE, deleted_at = NULL, updated_at = NOW()
+WHERE id = $1;
+```
+
+## エクスポート時の扱い
+
+JSONエクスポート時は削除されていないカードのみを出力します：
+
+```json
+{
+  "flashcards": [
+    // is_deleted = FALSE のカードのみ
+  ],
+  "metadata": {
+    "export_timestamp": "2024-01-01T00:00:00Z",
+    "total_cards": 100,  // 削除されていないカードの数
+    "deleted_cards": 5   // 削除済みカードの数（参考）
+  }
+}
+```
+
+この設計により、誤削除からの復旧が可能になり、データの安全性が向上します。
+
+
+# User
+
+flashcards, tags テーブルでは deleted_at がNULL出ない場合を削除済みとして扱い、
+is_deleted カラムは廃止してください。
+
+
+# AI
+
+承知しました。`is_deleted`カラムを廃止し、`deleted_at`のNULL/非NULLで削除状態を判定するよう設計を修正します。
+
+## 修正されたPostgreSQLテーブル設計
+
+```sql
+-- 単語帳テーブル（deleted_atのみで削除管理）
+CREATE TABLE flashcards (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    front_text TEXT NOT NULL,
+    front_image_s3_key VARCHAR(255),
+    back_text TEXT NOT NULL,
+    back_image_s3_key VARCHAR(255),
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- タグテーブル（deleted_atのみで削除管理）
+CREATE TABLE tags (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) UNIQUE NOT NULL,
+    deleted_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 単語帳とタグの中間テーブル
+CREATE TABLE flashcard_tags (
+    flashcard_id UUID NOT NULL REFERENCES flashcards(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (flashcard_id, tag_id)
+);
+
+-- 学習履歴テーブル
+CREATE TABLE study_history (
+    id BIGSERIAL PRIMARY KEY,
+    flashcard_id UUID NOT NULL REFERENCES flashcards(id) ON DELETE CASCADE,
+    studied_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    result VARCHAR(10) NOT NULL CHECK (result IN ('Again', 'Hard', 'Good')),
+    response_time_ms INTEGER
+);
+
+-- インデックス（deleted_at対応）
+CREATE INDEX idx_flashcards_not_deleted ON flashcards(id) WHERE deleted_at IS NULL;
+CREATE INDEX idx_tags_not_deleted ON tags(id) WHERE deleted_at IS NULL;
+CREATE INDEX idx_flashcard_studied ON study_history(flashcard_id, studied_at);
+CREATE INDEX idx_flashcard_tags_flashcard ON flashcard_tags(flashcard_id);
+CREATE INDEX idx_flashcard_tags_tag ON flashcard_tags(tag_id);
+```
+
+## 修正されたSQLクエリ例
+
+```sql
+-- 通常の取得（削除されていないもののみ）
+SELECT * FROM flashcards WHERE deleted_at IS NULL;
+
+-- 削除されたカードも含む取得
+SELECT * FROM flashcards;
+
+-- 論理削除の実行
+UPDATE flashcards
+SET deleted_at = NOW(), updated_at = NOW()
+WHERE id = $1;
+
+-- 削除の取り消し
+UPDATE flashcards
+SET deleted_at = NULL, updated_at = NOW()
+WHERE id = $1;
+
+-- タグの論理削除（使用されていない場合のみ）
+UPDATE tags
+SET deleted_at = NOW()
+WHERE id = $1
+AND NOT EXISTS (
+    SELECT 1 FROM flashcard_tags ft
+    JOIN flashcards f ON ft.flashcard_id = f.id
+    WHERE ft.tag_id = $1 AND f.deleted_at IS NULL
+);
+```
+
+この設計により、削除状態の管理がシンプルになり、`deleted_at IS NULL`で有効なレコード、`deleted_at IS NOT NULL`で削除済みレコードを明確に区別できます。
