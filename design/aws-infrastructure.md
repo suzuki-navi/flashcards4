@@ -39,19 +39,22 @@ Application Pods
 
 #### キャッシュ動作（Behaviors）
 1. **APIパス** (`/*/api/*`)
-   - オリジンリクエストポリシー: AllViewer
+   - オリジンリクエストポリシー: なし
    - キャッシュポリシー: CachingDisabled
    - レスポンスヘッダーポリシー: CORS-With-Preflight
+   - クエリ文字列転送: All（APIパラメータ用）
 
 2. **静的リソース** (`/*/static/*`)
+   - オリジンリクエストポリシー: なし
    - キャッシュポリシー: CachingOptimized
    - TTL: 31536000秒（1年）
    - 圧縮: 有効
 
 3. **SPAルーティング** (`/*` - デフォルト)
-   - オリジンリクエストポリシー: AllViewer
+   - オリジンリクエストポリシー: なし
    - キャッシュポリシー: CachingDisabled
    - カスタムエラーレスポンス: 404 → 200 (index.html)
+   - クエリ文字列転送: All（SPAルーティング用）
 
 #### セキュリティ設定
 - **HTTPS設定**: Redirect HTTP to HTTPS
