@@ -160,3 +160,44 @@
 4. 各画面からホームに戻る
 
 この詳細設計で進めてよろしいでしょうか？
+
+
+# User
+
+make directory for screen design into `design/` directory.
+
+
+# AI
+
+画面設計ドキュメントを `design/` ディレクトリに作成しました。
+
+設計内容を整理し、`design/screen-design.md` に保存いたしました。このファイルには以下の内容が含まれています：
+
+- メイン画面構成（ホーム画面、学習画面、カード編集画面）
+- 詳細画面設計（ASCIIアートによるレイアウト図）
+- 画面遷移フロー
+
+今後、追加の設計ドキュメントも `design/` ディレクトリに整理できます。
+
+
+# User
+
+`design/screen-design.md` ではなく、 `design/screen/*.md` に各画面の設計を記述してください。
+
+
+# AI
+
+各画面の設計を個別のファイルに分割し、`design/screen/` ディレクトリに作成しました：
+
+- `design/screen/home.md` - ホーム画面設計
+- `design/screen/study.md` - 学習画面設計
+- `design/screen/card-edit.md` - カード編集・作成画面設計
+
+各ファイルには以下の内容を含めています：
+- 概要と機能要件
+- 詳細なレイアウト設計（ASCIIアート）
+- UI要素の説明
+- インタラクションとデータ形式
+- 画面遷移情報
+
+この構造により、各画面の設計を独立して管理・更新できます。
