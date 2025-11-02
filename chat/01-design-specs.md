@@ -661,3 +661,149 @@ AND NOT EXISTS (
 ```
 
 この設計により、削除状態の管理がシンプルになり、`deleted_at IS NULL`で有効なレコード、`deleted_at IS NOT NULL`で削除済みレコードを明確に区別できます。
+
+
+# User
+
+やっぱり論理削除はしないことにし、物理削除もしないことにし、データは全て保持することにします。 `deleted_at` カラムも廃止してください。
+
+その代わりにカード作成時にデフォルトでタグ "active" を付与し、カードを削除したいときはタグ "active" を外すことで、削除済み扱いにしてください。
+
+
+# AI
+
+承知しました。データを全て保持し、"active"タグで削除状態を管理する設計に変更します。
+
+## 修正されたPostgreSQLテーブル設計
+
+```sql
+-- 単語帳テーブル（deleted_atカラム削除）
+CREATE TABLE flashcards (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    front_text TEXT NOT NULL,
+    front_image_s3_key VARCHAR(255),
+    back_text TEXT NOT NULL,
+    back_image_s3_key VARCHAR(255),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- タグテーブル（deleted_atカラム削除）
+CREATE TABLE tags (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) UNIQUE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 単語帳とタグの中間テーブル
+CREATE TABLE flashcard_tags (
+    flashcard_id UUID NOT NULL REFERENCES flashcards(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (flashcard_id, tag_id)
+);
+
+-- 学習履歴テーブル
+CREATE TABLE study_history (
+    id BIGSERIAL PRIMARY KEY,
+    flashcard_id UUID NOT NULL REFERENCES flashcards(id) ON DELETE CASCADE,
+    studied_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    result VARCHAR(10) NOT NULL CHECK (result IN ('Again', 'Hard', 'Good')),
+    response_time_ms INTEGER
+);
+
+-- インデックス
+CREATE INDEX idx_flashcard_studied ON study_history(flashcard_id, studied_at);
+CREATE INDEX idx_flashcard_tags_flashcard ON flashcard_tags(flashcard_id);
+CREATE INDEX idx_flashcard_tags_tag ON flashcard_tags(tag_id);
+CREATE INDEX idx_tags_name ON tags(name);
+
+-- 更新日時の自動更新トリガー
+CREATE OR REPLACE FUNCTION update_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = NOW();
+    RETURN NEW;
+END;
+$$ language 'plpgsql';
+
+CREATE TRIGGER update_flashcards_updated_at
+    BEFORE UPDATE ON flashcards
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+-- "active"タグを事前に作成
+INSERT INTO tags (name) VALUES ('active');
+```
+
+## 修正されたSQLクエリ例
+
+```sql
+-- 有効なカード取得（"active"タグがついているもの）
+SELECT f.* FROM flashcards f
+JOIN flashcard_tags ft ON f.id = ft.flashcard_id
+JOIN tags t ON ft.tag_id = t.id
+WHERE t.name = 'active';
+
+-- 削除済みカード取得（"active"タグがついていないもの）
+SELECT f.* FROM flashcards f
+WHERE NOT EXISTS (
+    SELECT 1 FROM flashcard_tags ft
+    JOIN tags t ON ft.tag_id = t.id
+    WHERE ft.flashcard_id = f.id AND t.name = 'active'
+);
+
+-- カード作成時に"active"タグを自動付与
+WITH new_card AS (
+    INSERT INTO flashcards (front_text, back_text)
+    VALUES ($1, $2)
+    RETURNING id
+),
+active_tag AS (
+    SELECT id FROM tags WHERE name = 'active'
+)
+INSERT INTO flashcard_tags (flashcard_id, tag_id)
+SELECT new_card.id, active_tag.id
+FROM new_card, active_tag;
+
+-- カード削除（"active"タグを除去）
+DELETE FROM flashcard_tags
+WHERE flashcard_id = $1
+AND tag_id = (SELECT id FROM tags WHERE name = 'active');
+
+-- カード復活（"active"タグを付与）
+INSERT INTO flashcard_tags (flashcard_id, tag_id)
+SELECT $1, id FROM tags WHERE name = 'active'
+ON CONFLICT DO NOTHING;
+```
+
+## 修正されたJSON構造
+
+```json
+{
+  "flashcards": [
+    {
+      "id": "uuid",
+      "front": {
+        "text": "Hello //en world//, //ko 안녕하세요//",
+        "image_s3_key": "flashcards/image_12345.png"
+      },
+      "back": {
+        "text": "//ja こんにちは// //a ja 世界//",
+        "image_s3_key": "flashcards/image_67890.png"
+      },
+      "tags": ["active", "basic", "greeting"],
+      "study_history": [
+        {
+          "studied_at": "2024-01-01T00:00:00Z",
+          "result": "Good",
+          "response_time_ms": 2500
+        }
+      ],
+      "created_at": "2024-01-01T00:00:00Z",
+      "updated_at": "2024-01-01T00:00:00Z"
+    }
+  ]
+}
+```
+
+この設計により、データの完全保持と"active"タグによる柔軟な状態管理が可能になります。
+
