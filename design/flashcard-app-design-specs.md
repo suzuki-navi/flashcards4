@@ -349,3 +349,122 @@ CREATE TRIGGER update_flashcards_updated_at
 
 この設計で進めてよろしいでしょうか？
 
+
+# User
+
+各単語（カード）にはタグ付けをできるようにしてください。JSONとテーブル設計の両方で対応をお願いします。
+
+
+# AI
+
+タグ機能を追加します。以下の設計を提案します：
+
+## 更新されたインポート・エクスポート用JSON構造
+
+```json
+{
+  "flashcards": [
+    {
+      "id": "uuid",
+      "front": {
+        "text": "Hello //en world//, //ko 안녕하세요//! //a en Listen to this//",
+        "image_s3_key": "flashcards/image_12345.png"
+      },
+      "back": {
+        "text": "//ja こんにちは// //a ja 世界//",
+        "image_s3_key": "flashcards/image_67890.png"
+      },
+      "tags": ["basic", "greeting", "korean", "beginner"],
+      "study_history": [
+        {
+          "studied_at": "2024-01-01T00:00:00Z",
+          "result": "Again",
+          "response_time_ms": 3000
+        },
+        {
+          "studied_at": "2024-01-02T00:00:00Z",
+          "result": "Good",
+          "response_time_ms": 2500
+        }
+      ],
+      "created_at": "2024-01-01T00:00:00Z",
+      "updated_at": "2024-01-01T00:00:00Z"
+    }
+  ],
+  "metadata": {
+    "export_timestamp": "2024-01-01T00:00:00Z",
+    "total_cards": 100,
+    "total_studies": 500,
+    "all_tags": ["basic", "greeting", "korean", "beginner", "intermediate", "advanced"]
+  }
+}
+```
+
+## 更新されたPostgreSQLテーブル設計
+
+```sql
+-- 単語帳テーブル
+CREATE TABLE flashcards (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    front_text TEXT NOT NULL,
+    front_image_s3_key VARCHAR(255),
+    back_text TEXT NOT NULL,
+    back_image_s3_key VARCHAR(255),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- タグテーブル
+CREATE TABLE tags (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(100) UNIQUE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- 単語帳とタグの中間テーブル（多対多関係）
+CREATE TABLE flashcard_tags (
+    flashcard_id UUID NOT NULL REFERENCES flashcards(id) ON DELETE CASCADE,
+    tag_id INTEGER NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (flashcard_id, tag_id)
+);
+
+-- 学習履歴テーブル
+CREATE TABLE study_history (
+    id BIGSERIAL PRIMARY KEY,
+    flashcard_id UUID NOT NULL REFERENCES flashcards(id) ON DELETE CASCADE,
+    studied_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    result VARCHAR(10) NOT NULL CHECK (result IN ('Again', 'Hard', 'Good')),
+    response_time_ms INTEGER
+);
+
+-- インデックス
+CREATE INDEX idx_flashcard_studied ON study_history(flashcard_id, studied_at);
+CREATE INDEX idx_flashcard_tags_flashcard ON flashcard_tags(flashcard_id);
+CREATE INDEX idx_flashcard_tags_tag ON flashcard_tags(tag_id);
+CREATE INDEX idx_tags_name ON tags(name);
+
+-- 更新日時の自動更新トリガー
+CREATE OR REPLACE FUNCTION update_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = NOW();
+    RETURN NEW;
+END;
+$$ language 'plpgsql';
+
+CREATE TRIGGER update_flashcards_updated_at
+    BEFORE UPDATE ON flashcards
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+```
+
+## 追加API設計
+
+```
+GET    /api/tags                    # 全タグ取得
+POST   /api/tags                    # タグ作成
+GET    /api/flashcards?tags=tag1,tag2  # タグでフィルタリング
+PUT    /api/flashcards/:id/tags     # カードのタグ更新
+```
+
+この設計により、タグを使った効率的な学習管理が可能になります。いかがでしょうか？
+
