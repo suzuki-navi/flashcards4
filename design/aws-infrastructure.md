@@ -107,46 +107,6 @@ https://[cloudfront-id].cloudfront.net/[random-base-path]/[screen]
 - `/search?tag={tagname}` - タグフィルター
 - `/search?q={keyword}&tag={tag}&page={number}` - 複合検索
 
-## Kubernetes構成
-
-### Pods
-1. **Frontend Pod**
-   - **イメージ**: nginx:alpine + React build
-   - **ポート**: 80
-   - **リソース**: CPU 100m, Memory 128Mi
-
-2. **Backend Pod**
-   - **イメージ**: node:18-alpine + Express API
-   - **ポート**: 3000
-   - **リソース**: CPU 200m, Memory 256Mi
-
-3. **Database Pod**
-   - **イメージ**: postgres:15-alpine
-   - **ポート**: 5432
-   - **ストレージ**: PVC 10GB
-   - **リソース**: CPU 200m, Memory 512Mi
-
-### Services
-1. **Frontend Service**
-   - **タイプ**: NodePort
-   - **ポート**: 30080 (外部) → 80 (内部)
-
-2. **Backend Service**
-   - **タイプ**: ClusterIP
-   - **ポート**: 3000
-
-3. **Database Service**
-   - **タイプ**: ClusterIP
-   - **ポート**: 5432
-
-### ConfigMaps & Secrets
-- **Database Config**: 接続情報
-- **S3 Config**: バケット名、リージョン
-- **App Config**: ランダムベースパス設定
-
-### CronJobs
-- **S3 Backup**: 日次JSONバックアップ (02:00 JST)
-- **Image Cleanup**: 未使用画像削除 (週次)
 
 ## セキュリティ設計
 
