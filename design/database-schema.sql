@@ -5,9 +5,9 @@
 CREATE TABLE flashcards (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     front_text TEXT NOT NULL,
-    front_image_s3_key VARCHAR(255),
+    front_image_key VARCHAR(255),
     back_text TEXT NOT NULL,
-    back_image_s3_key VARCHAR(255),
+    back_image_key VARCHAR(255),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
